@@ -21,6 +21,7 @@ docs/                              架构与排错
 4. **`market/index.json` 是生成物**。要改描述文案，改 `scripts/build-index.mjs` 里的 `entries` 数组，不要直接编辑 JSON。
 5. **README 中英双版必须同步改**。`README.md` 与 `README.en.md` 结构一一对应，只改一边会造成维护分叉。
 6. **Git 依赖必须固定到完整 40 位提交**。分支名、标签、短提交号都不被 DSH 接受。
+7. **`smart-dev` 的工具面必须与当前 DSH 的标准内置工具面保持一致并只增不减**。DSH 0.3.x 至少包含 `tool-cordis`、`tool-document`、`tool-fs` 的 `applyPatch: true` 以及 `skill-filesystem` 的随包 `dsh-doc` 目录；升级 DSH 后先对照内置 `standard.patch.yml` 再改预设，避免旧工具名（如已移除的 `tool-office`）导致能力缺失。
 
 ## 索引生成的机制
 

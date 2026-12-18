@@ -4,6 +4,8 @@
 
 这个包不包含任何运行时代码，只有一份 `cordis.patch.yml`，向 DSH 声明预设本身。
 
+要求 DSH `>= 0.3.0-0`。预设完整挂载 DSH 0.3 标准预设的全部内置工具：`bash` / `pwsh`、`read` / `write` / `edit` / `read_image` / `apply_patch`、`glob` / `grep`、后台任务与定时任务、`skill` 与随包 `dsh-doc`、`goal`、`plan`、上下文压缩、子代理与 `workflow`、`ask_user_question`、`todo_write`、`web_search` / `web_fetch`、`present`、Office 文档工具（`document_render` / `document_convert` / `document_recalculate`）、只读运行时检查 `cordis_inspect`、插件管理；另保留 `interrupt_agent` 与工单桥接。
+
 ## 依赖
 
 预设的工具组里有一行 `superagent-router` 桥接，来自 `dsh-smart-dev-panel`：

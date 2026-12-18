@@ -1,7 +1,7 @@
 {
   "name": "dsh-preset-smart-dev",
-  "version": "1.0.0",
-  "description": "智能开发模式（smart-dev）：按 dsh-superagent 理念运行、并按 L1/L2/L3 任务复杂度自适应执行强度的 DeepSeek Harness agent 预设。",
+  "version": "1.1.0",
+  "description": "智能开发模式（smart-dev）：按 dsh-superagent 理念运行、按 L1/L2/L3 任务复杂度自适应，并完整启用 DSH 0.3 内置工具集。",
   "license": "MIT",
   "author": "AEcru",
   "homepage": "https://github.com/AEcru/dsh-smart-dev-kit#readme",
@@ -25,7 +25,7 @@
     "README.md"
   ],
   "engines": {
-    "dsh": ">=0.2.0-0"
+    "dsh": ">=0.3.0-0"
   },
   "dsh": {
     "bundle": {

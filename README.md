@@ -7,7 +7,7 @@
 按任务体量决定投入 —— 小改直接做，大改先出方案。
 
 [![License](https://img.shields.io/github/license/AEcru/dsh-smart-dev-kit?color=2f81f7)](LICENSE)
-[![DSH](https://img.shields.io/badge/DSH-%E2%89%A5%200.2.0-4b32c3)](#环境要求)
+[![DSH](https://img.shields.io/badge/DSH-%E2%89%A5%200.3.0-4b32c3)](#环境要求)
 [![Stars](https://img.shields.io/github/stars/AEcru/dsh-smart-dev-kit?color=f5a623)](https://github.com/AEcru/dsh-smart-dev-kit/stargazers)
 [![Last commit](https://img.shields.io/github/last-commit/AEcru/dsh-smart-dev-kit)](https://github.com/AEcru/dsh-smart-dev-kit/commits)
 
@@ -49,7 +49,7 @@ flowchart LR
 
 | 项 | 要求 |
 |:--|:--|
-| DSH | `>= 0.2.0`（含 `0.2.x` 预发布版本） |
+| DSH | `>= 0.3.0-0`（含 `0.3.x` 预发布版本） |
 | 平台 | Web 端 / 桌面版（面板依赖右侧栏） |
 | 工单通道额外需要 | 一个有提交的 Git 仓库、可执行的 `git`、已配置模型 |
 
@@ -94,7 +94,7 @@ git+https://github.com/AEcru/dsh-smart-dev-kit.git#<full-commit>&path:/packages/
 
 | 检查项 | 判定方式 | 不满足时 |
 |:--|:--|:--|
-| DSH 版本 | 运行时版本需满足 `>=0.2.0-0`（预发布版本也算） | 停止，告知用户版本不兼容 |
+| DSH 版本 | 运行时版本需满足 `>=0.3.0-0`（预发布版本也算） | 停止，告知用户版本不兼容 |
 | Git 可用 | `git --version` 有输出 | 停止，Git 源安装必需 |
 | 目标 profile | 用户当前会话所属的 profile | 不要擅自切换 profile |
 
@@ -104,7 +104,7 @@ git+https://github.com/AEcru/dsh-smart-dev-kit.git#<full-commit>&path:/packages/
 
 ```yaml
 # 严格按 order 升序安装，不要并行
-dsh: ">=0.2.0-0"
+dsh: ">=0.3.0-0"
 commitSource: "https://raw.githubusercontent.com/AEcru/dsh-smart-dev-kit/main/market/index.json"
 packages:
   - order: 1
@@ -185,9 +185,9 @@ dsh-preset-superagent-local    # 若已装
 | 工单通道 | 无 | 有（需工单运行时） |
 | 并行工具调用 | 允许 | 明确禁止，一条消息一个调用 |
 | 过程面板 | 无 | 有 |
-| `dsh-doc` 技能 | 随包注册 | 不注册，需要时自行放入 `~/.dsh/skills/` |
+| `dsh-doc` 技能 | 随包注册 | 随包注册（与 `standard` 一致） |
 
-工具组基本对齐：`bash` / `pwsh`、文件读写、搜索、后台任务、定时任务、skill、goal、plan、压缩、子代理、workflow、提问、todo、web、present、Office 三件套、插件管理。
+工具组与 DSH 0.3.0 的 `standard` 预设对齐：`bash` / `pwsh`、文件读写（含 `apply_patch`）、搜索、后台任务、定时任务、skill 与随包 `dsh-doc`、goal、plan、压缩、子代理、workflow、提问、todo、web、present、Office 文档工具（`document_*`）、只读运行时检查（`cordis_inspect`）与插件管理；另外保留了 `interrupt_agent` 等智能开发模式自身的工具。
 
 代价是每轮固定多出约 70 行上下文，以及串行调用带来的速度损失 —— 这是拿速度换可预期性，有意为之。
 

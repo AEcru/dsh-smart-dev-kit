@@ -7,7 +7,7 @@
 Scales effort to task size — direct for small fixes, plan-first for large changes.
 
 [![License](https://img.shields.io/github/license/AEcru/dsh-smart-dev-kit?color=2f81f7)](LICENSE)
-[![DSH](https://img.shields.io/badge/DSH-%E2%89%A5%200.2.0-4b32c3)](#requirements)
+[![DSH](https://img.shields.io/badge/DSH-%E2%89%A5%200.3.0-4b32c3)](#requirements)
 [![Stars](https://img.shields.io/github/stars/AEcru/dsh-smart-dev-kit?color=f5a623)](https://github.com/AEcru/dsh-smart-dev-kit/stargazers)
 [![Last commit](https://img.shields.io/github/last-commit/AEcru/dsh-smart-dev-kit)](https://github.com/AEcru/dsh-smart-dev-kit/commits)
 
@@ -49,7 +49,7 @@ flowchart LR
 
 | Item | Requirement |
 |:--|:--|
-| DSH | `>= 0.2.0` (including `0.2.x` prereleases) |
+| DSH | `>= 0.3.0-0` (including `0.3.x` prereleases) |
 | Platform | Web or desktop (the panel needs the right sidebar) |
 | Ticket channel | A Git repository with at least one commit, a working `git`, a configured model |
 
@@ -94,7 +94,7 @@ Restart DSH. The mode picker gains **Smart Dev Mode**, the right sidebar gains t
 
 | Check | How | If it fails |
 |:--|:--|:--|
-| DSH version | Runtime version must satisfy `>=0.2.0-0` (prereleases count) | Stop and tell the user the version is unsupported |
+| DSH version | Runtime version must satisfy `>=0.3.0-0` (prereleases count) | Stop and tell the user the version is unsupported |
 | Git available | `git --version` prints something | Stop; the Git source install needs it |
 | Target profile | The profile the user's session belongs to | Do not switch profiles on your own |
 
@@ -104,7 +104,7 @@ Replace `<commit>` with the `source.commit` (40 characters) of the matching vers
 
 ```yaml
 # Install strictly in ascending order. Do not parallelize.
-dsh: ">=0.2.0-0"
+dsh: ">=0.3.0-0"
 commitSource: "https://raw.githubusercontent.com/AEcru/dsh-smart-dev-kit/main/market/index.json"
 packages:
   - order: 1
@@ -185,9 +185,9 @@ Noise discipline rides along: stay quiet during the work and speak only for a re
 | Ticket channel | None | Yes (needs the runtime) |
 | Parallel tool calls | Allowed | Explicitly one call per message |
 | Process panel | None | Yes |
-| `dsh-doc` skill | Registered by the package | Not registered; drop it into `~/.dsh/skills/` yourself |
+| `dsh-doc` skill | Registered by the package | Registered by the package (same as `standard`) |
 
-The tool set is otherwise aligned: `bash` / `pwsh`, file read-write, search, background jobs, scheduling, skills, goal, plan, compaction, subagents, workflow, asking the user, todo, web, present, the Office trio, and plugin management.
+The tool set matches DSH 0.3.0's `standard` preset: `bash` / `pwsh`, file read-write (including `apply_patch`), search, background jobs, scheduling, skills plus the bundled `dsh-doc` skill, goal, plan, compaction, subagents, workflow, asking the user, todo, web, present, the Office document tools (`document_*`), read-only runtime inspection (`cordis_inspect`), and plugin management. Smart Dev also keeps `interrupt_agent` and its own extras.
 
 The cost is roughly 70 extra lines of context per turn, plus the serialized calls. That trade is deliberate: speed exchanged for predictability.
 

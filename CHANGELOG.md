@@ -1,5 +1,16 @@
 # 变更记录
 
+## 1.1.0 — 2026-12-18
+
+对齐 DeepSeek Harness 0.3.0 的完整内置工具集。
+
+- `dsh-preset-smart-dev@1.1.0`：
+  - 将已改名的 Office 工具从 `tool-office` 更新为 `tool-document`，恢复 `document_render` / `document_convert` / `document_recalculate`；
+  - 新增 `tool-cordis`，启用只读运行时检查 `cordis_inspect`；
+  - `tool-fs` 启用 `applyPatch: true`，恢复 `apply_patch`；
+  - `skill-filesystem` 注册随 DSH 分发的 `dsh-doc` 技能目录；
+  - 最低 DSH 版本更新为 `>=0.3.0-0`。
+
 ## 1.0.0 — 2026-11-17
 
 首次开源发布。
