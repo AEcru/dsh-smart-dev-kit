@@ -66,11 +66,11 @@
       "versions": [
         {
           "version": "1.1.0",
-          "publishTimestamp": 1797584041,
+          "publishTimestamp": 1797663455,
           "source": {
             "type": "git",
             "url": "https://github.com/AEcru/dsh-smart-dev-kit",
-            "commit": "43f687595657b4d78e3515e7b3812c4ebb90dd3e",
+            "commit": "ef3d68c30df48b2a1e618a39205a0ed1bbe9ddbf",
             "path": "packages/preset-smart-dev"
           },
           "engines": {
@@ -111,12 +111,12 @@
       },
       "versions": [
         {
-          "version": "0.1.0",
-          "publishTimestamp": 1797584041,
+          "version": "0.2.0",
+          "publishTimestamp": 1797663455,
           "source": {
             "type": "git",
             "url": "https://github.com/AEcru/dsh-smart-dev-kit",
-            "commit": "43f687595657b4d78e3515e7b3812c4ebb90dd3e",
+            "commit": "ef3d68c30df48b2a1e618a39205a0ed1bbe9ddbf",
             "path": "packages/smart-dev-panel"
           },
           "engines": {
@@ -158,11 +158,11 @@
       "versions": [
         {
           "version": "1.1.0",
-          "publishTimestamp": 1797584041,
+          "publishTimestamp": 1797663455,
           "source": {
             "type": "git",
             "url": "https://github.com/AEcru/dsh-smart-dev-kit",
-            "commit": "43f687595657b4d78e3515e7b3812c4ebb90dd3e",
+            "commit": "ef3d68c30df48b2a1e618a39205a0ed1bbe9ddbf",
             "path": "packages/preset-superagent-local"
           },
           "engines": {
