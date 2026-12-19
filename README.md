@@ -31,7 +31,7 @@
 | 包 | 作用 | 必需 |
 |:--|:--|:--:|
 | `dsh-preset-smart-dev` | 主预设，声明 `smart-dev` 模式：分档、工单、验收、沟通四套纪律 | ✅ |
-| `dsh-smart-dev-panel` | 右侧栏面板：工单、子代理、工具调用、token 消耗、失败重试、工作区变更 | ✅ |
+| `dsh-smart-dev-panel` | 右侧栏面板：工单、子代理、工具调用、token 消耗与官方价预估金额、失败重试、工作区变更 | ✅ |
 | `dsh-preset-superagent-local` | 工单运行时：把重型任务丢进独立 git worktree 执行 | 可选 |
 
 三者是三个独立 bundle，不是一个大包。原因是 DSH 的 bundle 模型里，一个包只声明自己那一层配置，装它不会顺带启用别的包 —— 详见 [架构说明](docs/architecture.md)。
@@ -42,6 +42,8 @@ flowchart LR
   A -->|工单请求| R["工单运行时<br/>（可选）"]
   R -->|结果回投| S["原会话"]
 ```
+
+面板里的「预估金额」按 DeepSeek 官方刊例价（缓存命中 / 未命中、输出，以及北京时间峰谷时段）估算，具体口径与局限见 [面板 README](packages/smart-dev-panel/README.md)。
 
 ## 安装
 

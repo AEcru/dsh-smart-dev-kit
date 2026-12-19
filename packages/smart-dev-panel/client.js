@@ -17,7 +17,7 @@ window.__ModuleLoader__.load({
     const zh = {
       'tab.title': '智能开发',
       'guide.title': '智能开发面板',
-      'guide.description': '按任务查看工单待办、子代理调用、步骤统计与 token/上下文消耗。',
+      'guide.description': '按任务查看工单待办、子代理调用、步骤统计、token/上下文消耗与预估金额。',
       'empty.session': '未获取到当前任务，请打开一个会话。',
       'empty.todos': '本任务还没有工单计划。',
       'empty.children': '还没有派发子代理。',
@@ -34,6 +34,25 @@ window.__ModuleLoader__.load({
       'tokens.cacheRead': '缓存读',
       'tokens.cacheWrite': '缓存写',
       'tokens.total': '合计',
+      'cost.estimated': '预估金额',
+      'cost.inputMiss': '输入（缓存未命中）',
+      'cost.cacheRead': '缓存命中输入',
+      'cost.cacheWrite': '缓存写入',
+      'cost.output': '输出',
+      'cost.peak': '高峰时段',
+      'cost.offPeak': '空闲时段',
+      'cost.rateModel': '计价模型',
+      'cost.rateSummary': '输入 {input} · 缓存 {cache} · 输出 {output}',
+      'cost.ratePeak': '高峰：输入 {input} · 缓存 {cache} · 输出 {output}',
+      'cost.rateOffPeak': '空闲：输入 {input} · 缓存 {cache} · 输出 {output}',
+      'cost.note': '按 DeepSeek 官方刊例价估算，不含优惠；实际以账单为准。',
+      'cost.basis': '官方刊例价',
+      'cost.partial': '部分未计价',
+      'cost.unpriced': '未收录模型：{models}',
+      'cost.unpricedModel': '该模型未收录官方价格',
+      'cost.none': '还没有模型用量',
+      'cost.unpricedTokens': '{n} tokens 未计价',
+      'cost.thirdParty': '第三方提供方，实际计费可能不同',
       'context.usage': '上下文占用',
       'stats.turns': '轮次',
       'stats.steps': '步骤',
@@ -87,6 +106,7 @@ window.__ModuleLoader__.load({
       'detail.jobId': '任务 ID',
       'detail.mode': '模式',
       'detail.tokens': 'Token',
+      'detail.cost': '预估金额',
       'detail.steps': '步数',
       'detail.messages': '消息',
       'detail.created': '创建',
@@ -112,6 +132,7 @@ window.__ModuleLoader__.load({
       'model.window': '上下文窗口',
       'model.tools': '可用工具',
       'model.mcp': 'MCP 服务',
+      'model.rates': '官方单价（每百万 token）',
       'cache.hit': '缓存命中率',
       'cache.read': '缓存读',
       'cache.write': '缓存写',
@@ -152,14 +173,15 @@ window.__ModuleLoader__.load({
       'empty.model': '还没有模型请求信息。',
       'main.context': '上下文占用',
       'main.tokens': 'Token 合计',
+      'main.cost': '预估金额',
       'main.children': '子代理',
       'main.failures': '失败',
       'badge.permission': '权限',
       'badge.preset': '模式',
       'badge.model': '模型',
       'badge.seq': '面板数据序号（已折叠到的会话事件位置）',
-      'help.tokens': '本任务的 token 消耗、缓存与上下文占用；展开任意行可看精确数值与上下文构成。',
-      'help.model': '当前提供方 / 模型 / 推理档位、缓存命中率，以及首字延迟与解码速度。',
+      'help.tokens': '本任务的 token 消耗、预估金额、缓存与上下文占用；展开任意行可看精确数值、计价明细与上下文构成。',
+      'help.model': '当前提供方 / 模型 / 推理档位、官方计费单价、缓存命中率，以及首字延迟与解码速度。',
       'help.todos': '工单 / 待办计划与完成进度，点击行可看完整内容与状态。',
       'help.tasks': '子代理拓扑与后台任务；点击行可看模式、token、耗时、退出详情。',
       'help.toolStats': '按工具名聚合的调用次数、失败数与平均耗时。',
@@ -189,7 +211,7 @@ window.__ModuleLoader__.load({
     const en = {
       'tab.title': 'Smart dev',
       'guide.title': 'Smart dev panel',
-      'guide.description': 'Per-task tickets, subagent delegations, step stats and token/context usage.',
+      'guide.description': 'Per-task tickets, subagent delegations, step stats, token/context usage and estimated cost.',
       'empty.session': 'No session selected.',
       'empty.todos': 'No ticket plan for this task yet.',
       'empty.children': 'No subagents dispatched yet.',
@@ -206,6 +228,25 @@ window.__ModuleLoader__.load({
       'tokens.cacheRead': 'Cache read',
       'tokens.cacheWrite': 'Cache write',
       'tokens.total': 'Total',
+      'cost.estimated': 'Estimated cost',
+      'cost.inputMiss': 'Input (cache miss)',
+      'cost.cacheRead': 'Input (cache hit)',
+      'cost.cacheWrite': 'Cache write',
+      'cost.output': 'Output',
+      'cost.peak': 'Peak hours',
+      'cost.offPeak': 'Off-peak hours',
+      'cost.rateModel': 'Pricing model',
+      'cost.rateSummary': 'Input {input} · Cache {cache} · Output {output}',
+      'cost.ratePeak': 'Peak: input {input} · cache {cache} · output {output}',
+      'cost.rateOffPeak': 'Off-peak: input {input} · cache {cache} · output {output}',
+      'cost.note': 'Estimated at DeepSeek official list prices, excluding discounts; actual billing may differ.',
+      'cost.basis': 'Official list price',
+      'cost.partial': 'Partially unpriced',
+      'cost.unpriced': 'No official price for: {models}',
+      'cost.unpricedModel': 'No official price for this model',
+      'cost.none': 'No model usage yet',
+      'cost.unpricedTokens': '{n} tokens unpriced',
+      'cost.thirdParty': 'Third-party provider; actual billing may differ',
       'context.usage': 'Context usage',
       'stats.turns': 'Turns',
       'stats.steps': 'Steps',
@@ -259,6 +300,7 @@ window.__ModuleLoader__.load({
       'detail.jobId': 'Job ID',
       'detail.mode': 'Mode',
       'detail.tokens': 'Tokens',
+      'detail.cost': 'Estimated cost',
       'detail.steps': 'Steps',
       'detail.messages': 'Messages',
       'detail.created': 'Created',
@@ -284,6 +326,7 @@ window.__ModuleLoader__.load({
       'model.window': 'Context window',
       'model.tools': 'Tools',
       'model.mcp': 'MCP servers',
+      'model.rates': 'Official rates (per 1M tokens)',
       'cache.hit': 'Cache hit',
       'cache.read': 'Cache read',
       'cache.write': 'Cache write',
@@ -324,14 +367,15 @@ window.__ModuleLoader__.load({
       'empty.model': 'No model request info yet.',
       'main.context': 'Context',
       'main.tokens': 'Tokens',
+      'main.cost': 'Est. cost',
       'main.children': 'Subagents',
       'main.failures': 'Failures',
       'badge.permission': 'Permission',
       'badge.preset': 'Preset',
       'badge.model': 'Model',
       'badge.seq': 'Panel data sequence (last folded session event)',
-      'help.tokens': 'Task token spend, cache and context pressure; expand a row for exact values and the context breakdown.',
-      'help.model': 'Provider, model, reasoning effort, cache hit rate, TTFT and decode speed.',
+      'help.tokens': 'Task token spend, estimated cost, cache and context pressure; expand a row for exact values, pricing details and the context breakdown.',
+      'help.model': 'Provider, model, reasoning effort, official rates, cache hit rate, TTFT and decode speed.',
       'help.todos': 'Ticket/plan rows with completion progress; click a row for its full text and status.',
       'help.tasks': 'Subagent topology and background jobs; click a row for mode, tokens, timing and exit details.',
       'help.toolStats': 'Calls, failures and average duration aggregated per tool.',
@@ -579,6 +623,17 @@ window.__ModuleLoader__.load({
       if (n >= 1e6) return `${(n / 1e6).toFixed(n >= 1e7 ? 1 : 2)}M`
       if (n >= 1e3) return `${(n / 1e3).toFixed(n >= 1e4 ? 1 : 2)}k`
       return String(n)
+    }
+    function fmtMoney(value) {
+      const n = typeof value === 'number' && Number.isFinite(value) ? value : 0
+      if (n <= 0) return '¥0.00'
+      if (n < 0.0001) return '<¥0.0001'
+      if (n < 1) return `¥${n.toFixed(4)}`
+      return `¥${n.toFixed(2)}`
+    }
+    function fmtRate(value) {
+      const n = typeof value === 'number' && Number.isFinite(value) ? value : 0
+      return `¥${n.toFixed(2)}`
     }
     function fmtMs(value) {
       const ms = typeof value === 'number' && Number.isFinite(value) ? value : 0
@@ -1005,6 +1060,43 @@ window.__ModuleLoader__.load({
       )
     }
 
+    /** Breakdown of the estimated CNY cost for one session. */
+    function CostDetail({ cost, t, provider }) {
+      if (!cost || !cost.priced) {
+        const models = cost && Array.isArray(cost.unpricedModels) ? cost.unpricedModels : []
+        const tokens = cost ? (cost.pricedTokens || 0) + (cost.unpricedTokens || 0) : 0
+        if (!cost || tokens === 0) {
+          return h('div', { style: { color: T.faint, fontSize: '10.5px' } }, t('cost.none'))
+        }
+        return h(
+          'div',
+          { style: { color: T.faint, fontSize: '10.5px' } },
+          models.length ? fill(t('cost.unpriced'), { models: models.join(', ') }) : t('cost.unpricedModel'),
+        )
+      }
+      const rows = [
+        [t('cost.inputMiss'), fmtMoney(cost.inputMiss)],
+        [t('cost.cacheRead'), fmtMoney(cost.cacheRead)],
+      ]
+      if (cost.cacheWrite > 0) rows.push([t('cost.cacheWrite'), fmtMoney(cost.cacheWrite)])
+      rows.push([t('cost.output'), fmtMoney(cost.output)])
+      if (cost.peak > 0) rows.push([t('cost.peak'), fmtMoney(cost.peak)])
+      if (cost.offPeak > 0) rows.push([t('cost.offPeak'), fmtMoney(cost.offPeak)])
+      if (cost.rateLabel) rows.push([t('cost.rateModel'), cost.rateLabel])
+      const notes = []
+      if (cost.unpricedTokens > 0) notes.push(fill(t('cost.unpricedTokens'), { n: fmtTokens(cost.unpricedTokens) }))
+      if (provider && provider !== 'deepseek-official') notes.push(t('cost.thirdParty'))
+      return h(
+        'div',
+        null,
+        h(DetailGrid, { rows }),
+        h('div', { style: { color: T.faint, fontSize: '10px', marginTop: '4px' } }, cost.verifiedAt ? `${t('cost.note')} (${cost.verifiedAt})` : t('cost.note')),
+        ...notes.map((note, index) =>
+          h('div', { key: `cost-note-${index}`, style: { color: T.warn, fontSize: '10px', marginTop: '2px' } }, note),
+        ),
+      )
+    }
+
     /** One expandable list row: title + meta + value, details under it. */
     function DataRow({ open, onToggle, color, title, meta, value, detail }) {
       return h(
@@ -1088,6 +1180,7 @@ window.__ModuleLoader__.load({
                     t('detail.tokens'),
                     `${fmtTokens(child.tokens && child.tokens.total)}（${t('tokens.input')} ${fmtTokens(child.tokens && child.tokens.input)} / ${t('tokens.output')} ${fmtTokens(child.tokens && child.tokens.output)}）`,
                   ],
+                  [t('detail.cost'), child.cost && child.cost.priced ? fmtMoney(child.cost.total) : '—'],
                   [t('detail.steps'), String((child.stats && child.stats.steps) ?? 0)],
                   [t('detail.messages'), String(child.messages ?? 0)],
                   [t('detail.created'), child.createdAt ? fmtDateTime(child.createdAt) : '—'],
@@ -1452,6 +1545,7 @@ window.__ModuleLoader__.load({
           ? Math.min(100, Math.max(0, (contextUsed / pressure.contextWindow) * 100))
           : undefined
       const modelInfo = (data && data.modelInfo) || {}
+      const cost = (data && data.cost) || {}
       const cache = (data && data.cache) || {}
       const permissions = (data && data.permissions) || {}
       const approvals = (data && data.approvals) || {}
@@ -1474,6 +1568,12 @@ window.__ModuleLoader__.load({
         { key: 'cacheRead', title: t('tokens.cacheRead'), value: fmtTokens(tokens.cacheRead), detail: `${t('tokens.cacheRead')}: ${tokens.cacheRead}` },
         { key: 'cacheWrite', title: t('tokens.cacheWrite'), value: fmtTokens(tokens.cacheWrite), detail: `${t('tokens.cacheWrite')}: ${tokens.cacheWrite}` },
         { key: 'total', title: t('tokens.total'), value: fmtTokens(tokens.total), detail: `${t('tokens.total')}: ${tokens.total}` },
+        {
+          key: 'cost',
+          title: t('cost.estimated'),
+          value: cost.priced ? fmtMoney(cost.total) : t('unavailable'),
+          detail: h(CostDetail, { cost, t, provider: modelInfo.provider }),
+        },
         {
           key: 'context',
           title: t('context.usage'),
@@ -1507,6 +1607,35 @@ window.__ModuleLoader__.load({
           title: t('model.tools'),
           value: String(modelInfo.toolCount),
           detail: Array.isArray(modelInfo.mcpServers) && modelInfo.mcpServers.length ? `${t('model.mcp')}: ${modelInfo.mcpServers.join(', ')}` : '',
+        })
+      }
+      if (cost.rates) {
+        const rates = cost.rates
+        const current = cost.currentPeriod === 'peak' ? rates.peak : rates.offPeak
+        const summary = (rate) =>
+          fill(t('cost.rateSummary'), {
+            input: fmtRate(rate.inputMiss),
+            cache: fmtRate(rate.cacheRead),
+            output: fmtRate(rate.output),
+          })
+        modelRows.push({
+          key: 'rates',
+          title: t('model.rates'),
+          value: summary(current),
+          detail: h(
+            'div',
+            null,
+            h('div', null, fill(t('cost.ratePeak'), {
+              input: fmtRate(rates.peak.inputMiss),
+              cache: fmtRate(rates.peak.cacheRead),
+              output: fmtRate(rates.peak.output),
+            })),
+            h('div', null, fill(t('cost.rateOffPeak'), {
+              input: fmtRate(rates.offPeak.inputMiss),
+              cache: fmtRate(rates.offPeak.cacheRead),
+              output: fmtRate(rates.offPeak.output),
+            })),
+          ),
         })
       }
       modelRows.push({
@@ -1815,6 +1944,14 @@ window.__ModuleLoader__.load({
               accent: A.model,
               onClick: () => focusSection('tokens'),
               hint: `${t('main.tokens')} → ${t('section.tokens')}`,
+            }),
+            h(MetricTile, {
+              label: t('main.cost'),
+              value: cost.priced ? fmtMoney(cost.total) : '—',
+              sub: cost.priced ? (cost.complete ? t('cost.basis') : t('cost.partial')) : '',
+              accent: A.perf,
+              onClick: () => focusSection('tokens'),
+              hint: `${t('main.cost')} → ${t('section.tokens')}`,
             }),
             h(MetricTile, {
               label: t('main.children'),
@@ -2462,6 +2599,9 @@ window.__ModuleLoader__.load({
                   'div',
                   null,
                   h('div', null, fill(t('child.messages'), { n: child.messages ?? 0 })),
+                  child.cost && child.cost.priced
+                    ? h('div', { style: { color: T.faint, marginTop: '2px' } }, `${t('cost.estimated')}: ${fmtMoney(child.cost.total)}`)
+                    : null,
                   child.lastMessage ? h('div', { style: { color: T.faint, marginTop: '2px' } }, child.lastMessage) : null,
                 ),
               })

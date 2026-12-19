@@ -31,7 +31,7 @@ It does not make the model able to write code. It goes after two specific failur
 | Package | Role | Required |
 |:--|:--|:--:|
 | `dsh-preset-smart-dev` | The preset itself: tiering, tickets, acceptance, communication discipline | ✅ |
-| `dsh-smart-dev-panel` | Right-sidebar panel: tickets, subagents, tool calls, token usage, retries, workspace changes | ✅ |
+| `dsh-smart-dev-panel` | Right-sidebar panel: tickets, subagents, tool calls, token usage and official-price cost estimate, retries, workspace changes | ✅ |
 | `dsh-preset-superagent-local` | Ticket runtime: runs heavy tasks in an isolated git worktree | Optional |
 
 They are three separate bundles, not one package. In DSH's bundle model a package declares only its own configuration layer, and installing one never activates another — see [Architecture](docs/architecture.md).
@@ -42,6 +42,8 @@ flowchart LR
   A -->|ticket request| R["Ticket runtime<br/>(optional)"]
   R -->|result| S["Originating session"]
 ```
+
+The panel's **estimated cost** uses DeepSeek's official list prices (cache hit / miss, output, and Beijing-time peak/off-peak rates). See the [panel README](packages/smart-dev-panel/README.md) for the calculation and its limits.
 
 ## Install
 

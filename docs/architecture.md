@@ -27,7 +27,8 @@ smart-dev 预设
             │
             ▼
 dsh-smart-dev-panel
-  ├─ index.js            host 半：采集会话事件、提供面板数据
+  ├─ index.js            host 半：采集会话事件、提供面板数据（含按事件时间累计的预估金额）
+  ├─ pricing.js          计费：DeepSeek 官方价格表、北京时间峰谷与模型别名归一
   ├─ client.js           Web 半：渲染右侧栏（靠 package.json 的 dsh.client 加载）
   └─ superagent-router.js 桥接：把 preset 里的调用转给工单运行时
             │

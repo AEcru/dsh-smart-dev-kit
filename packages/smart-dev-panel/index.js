@@ -11,6 +11,14 @@
  * The fold is rebuilt from `snapshotEvents()` on each request; sessions hold
  * at most a few thousand events and the client polls every few seconds.
  */
+import {
+  costOfUsage,
+  isPeakTime,
+  PRICING_SOURCE,
+  PRICING_VERIFIED_AT,
+  resolvePricingModel,
+} from './pricing.js'
+
 export const name = 'dsh-smart-dev-panel'
 
 export const inject = [
@@ -67,6 +75,95 @@ function argsOf(raw) {
     return parsed && typeof parsed === 'object' ? parsed : {}
   } catch {
     return {}
+  }
+}
+
+function bucketsEqual(left, right) {
+  return (
+    left.input === right.input &&
+    left.output === right.output &&
+    left.cacheRead === right.cacheRead &&
+    left.cacheWrite === right.cacheWrite
+  )
+}
+
+/** Last usage sample in a durable assistant stream, if any. */
+function streamUsage(stream) {
+  if (!Array.isArray(stream)) return undefined
+  for (let index = stream.length - 1; index >= 0; index -= 1) {
+    const record = stream[index]
+    if (record && record.type === 'chunk' && record.chunk && record.chunk.type === 'usage') {
+      return record.chunk.usage
+    }
+  }
+  return undefined
+}
+
+function createCostState() {
+  return {
+    total: 0,
+    inputMiss: 0,
+    cacheRead: 0,
+    cacheWrite: 0,
+    output: 0,
+    peak: 0,
+    offPeak: 0,
+    pricedTokens: 0,
+    unpricedTokens: 0,
+    samples: 0,
+    modelTokens: new Map(),
+  }
+}
+
+function applyCostDelta(cost, sample, sign) {
+  cost.total += sign * sample.total
+  cost.inputMiss += sign * sample.inputMiss
+  cost.cacheRead += sign * sample.cacheRead
+  cost.cacheWrite += sign * sample.cacheWrite
+  cost.output += sign * sample.output
+  cost.peak += sign * sample.peak
+  cost.offPeak += sign * sample.offPeak
+  cost.samples += sign
+  if (sample.priced) cost.pricedTokens += sign * sample.tokens
+  else cost.unpricedTokens += sign * sample.tokens
+  const key = sample.model || ''
+  const previous = cost.modelTokens.get(key) ?? 0
+  cost.modelTokens.set(key, previous + sign * sample.tokens)
+}
+
+function costPayloadOf(fold) {
+  const cost = fold.cost
+  const currentModel = fold.requestModel || fold.model
+  const entry = resolvePricingModel(currentModel)
+  const models = []
+  const unpricedModels = []
+  for (const [name, tokens] of cost.modelTokens) {
+    if (!(tokens > 0)) continue
+    if (resolvePricingModel(name)) models.push(name)
+    else unpricedModels.push(name || '(unknown)')
+  }
+  return {
+    currency: 'CNY',
+    total: cost.total,
+    inputMiss: cost.inputMiss,
+    cacheRead: cost.cacheRead,
+    cacheWrite: cost.cacheWrite,
+    output: cost.output,
+    peak: cost.peak,
+    offPeak: cost.offPeak,
+    pricedTokens: cost.pricedTokens,
+    unpricedTokens: cost.unpricedTokens,
+    priced: cost.samples > 0 && cost.pricedTokens > 0,
+    complete: cost.samples > 0 && cost.pricedTokens > 0 && cost.unpricedTokens === 0,
+    models,
+    unpricedModels,
+    rateModel: entry ? entry.id : null,
+    rateLabel: entry ? entry.label : null,
+    rates: entry ? entry.rates : null,
+    currentPeriod: isPeakTime(Date.now()) ? 'peak' : 'offPeak',
+    provider: fold.requestProvider || fold.provider || null,
+    source: PRICING_SOURCE,
+    verifiedAt: PRICING_VERIFIED_AT,
   }
 }
 
@@ -132,8 +229,12 @@ function foldSession(session) {
     jobs: [],
     jobIndex: new Map(),
     usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+    usageSample: { last: null },
+    cost: createCostState(),
     contextWindow: undefined,
     provider: null,
+    requestModel: null,
+    requestProvider: null,
     reasoningEffort: null,
     toolCount: 0,
     toolNames: new Set(),
@@ -162,15 +263,27 @@ function foldSession(session) {
         if (typeof data.agentPreset === 'string') state.preset = data.agentPreset
         break
       case 'request/context':
-        if (typeof data.provider === 'string') state.provider = data.provider
-        if (typeof data.model === 'string') state.model = data.model
+        if (typeof data.provider === 'string') {
+          state.provider = data.provider
+          state.requestProvider = data.provider
+        }
+        if (typeof data.model === 'string') {
+          state.model = data.model
+          state.requestModel = data.model
+        }
         if (num(data.contextWindow) !== undefined) state.contextWindow = num(data.contextWindow)
         break
       case 'request/header': {
         const requestHeader = data.header ?? {}
         const config = requestHeader.config ?? {}
-        if (typeof config.provider === 'string') state.provider = config.provider
-        if (typeof config.model === 'string' && !state.model) state.model = config.model
+        if (typeof config.provider === 'string') {
+          state.provider = config.provider
+          state.requestProvider = config.provider
+        }
+        if (typeof config.model === 'string') {
+          state.model = config.model
+          state.requestModel = config.model
+        }
         if (typeof config.reasoningEffort === 'string') state.reasoningEffort = config.reasoningEffort
         if (Array.isArray(requestHeader.tools)) {
           state.toolCount = requestHeader.tools.length
@@ -229,6 +342,11 @@ function foldSession(session) {
         }
         break
       }
+      case 'llm/retry-started': {
+        const last = state.usageSample.last
+        if (last && last.turn === data.turn && last.step === data.step) state.usageSample.last = null
+        break
+      }
       case 'compaction/start':
         state.compaction.count += 1
         state.compaction.lastAt = num(event.time) ?? Date.now()
@@ -250,13 +368,46 @@ function foldSession(session) {
       case 'step/start':
         state.steps += 1
         break
-      case 'assistant/message': {
-        const usage = data.usage ?? data.message?.usage
+      case 'assistant/message':
+      case 'assistant/attempt': {
+        const usage =
+          event.type === 'assistant/message'
+            ? (data.usage ?? data.message?.usage)
+            : streamUsage(data.stream)
         if (usage && typeof usage === 'object') {
-          state.usage.input += num(usage.inputTokens) ?? 0
-          state.usage.output += num(usage.outputTokens) ?? 0
-          state.usage.cacheRead += num(usage.cacheReadTokens) ?? 0
-          state.usage.cacheWrite += num(usage.cacheWriteTokens) ?? 0
+          const turn = num(data.turn)
+          const step = num(data.step)
+          const buckets = {
+            input: num(usage.inputTokens) ?? 0,
+            output: num(usage.outputTokens) ?? 0,
+            cacheRead: num(usage.cacheReadTokens) ?? 0,
+            cacheWrite: num(usage.cacheWriteTokens) ?? 0,
+          }
+          const last = state.usageSample.last
+          const previous =
+            turn !== undefined && step !== undefined && last && last.turn === turn && last.step === step
+              ? last
+              : undefined
+          if (!previous || !bucketsEqual(previous.buckets, buckets)) {
+            if (previous) {
+              state.usage.input -= previous.buckets.input
+              state.usage.output -= previous.buckets.output
+              state.usage.cacheRead -= previous.buckets.cacheRead
+              state.usage.cacheWrite -= previous.buckets.cacheWrite
+              applyCostDelta(state.cost, previous.cost, -1)
+            }
+            state.usage.input += buckets.input
+            state.usage.output += buckets.output
+            state.usage.cacheRead += buckets.cacheRead
+            state.usage.cacheWrite += buckets.cacheWrite
+            const sample = costOfUsage(
+              usage,
+              state.requestModel || state.model,
+              num(event.time) ?? Date.now(),
+            )
+            applyCostDelta(state.cost, sample, 1)
+            state.usageSample.last = { turn, step, buckets, cost: sample }
+          }
         }
         break
       }
@@ -426,7 +577,7 @@ function foldSession(session) {
     }
   }
   state.usageAsUsage = () => ({
-    inputTokens: state.usage.input,
+    uncachedInputTokens: state.usage.input,
     outputTokens: state.usage.output,
     cacheReadTokens: state.usage.cacheRead,
     cacheWriteTokens: state.usage.cacheWrite,
@@ -608,6 +759,7 @@ async function panelPayload(ctx, sessionId) {
       lastMessageAt: notice.lastMessageAt,
       tokens: totalsOf(childValues.tokenUsage) ?? totalsOf(childFold.usageAsUsage()),
       stats: statsOf(childValues.sessionStats, childFold),
+      cost: costPayloadOf(childFold),
     }
   })
 
@@ -682,6 +834,7 @@ async function panelPayload(ctx, sessionId) {
     updatedAt: Date.now(),
     todos: Array.isArray(values.todos) ? values.todos : null,
     tokens: usage,
+    cost: costPayloadOf(fold),
     cache: { read: usage?.cacheRead ?? 0, write: usage?.cacheWrite ?? 0, hitRate: cacheHitRate },
     pressure: pressureOf(values.contextPressure) ?? (fold.contextWindow !== undefined ? { contextWindow: fold.contextWindow } : undefined),
     breakdown: breakdownOf(values.contextBreakdown),
