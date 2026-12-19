@@ -66,11 +66,11 @@
       "versions": [
         {
           "version": "1.1.0",
-          "publishTimestamp": 1797663455,
+          "publishTimestamp": 1797665702,
           "source": {
             "type": "git",
             "url": "https://github.com/AEcru/dsh-smart-dev-kit",
-            "commit": "ef3d68c30df48b2a1e618a39205a0ed1bbe9ddbf",
+            "commit": "96b3d02c8b4c97fb6c93746e0112d2fdf89ec607",
             "path": "packages/preset-smart-dev"
           },
           "engines": {
@@ -86,8 +86,8 @@
         "zh": "智能开发侧边栏面板"
       },
       "description": {
-        "en": "Right-sidebar panel for the smart-dev preset: tickets, subagents, tool calls, token and context usage, DeepSeek official-price cost estimate, retries and workspace changes.",
-        "zh": "智能开发模式伴侣面板：工单、子代理、工具调用、token 与上下文消耗、按 DeepSeek 官方价估算的使用金额、失败重试、工作区变更。"
+        "en": "Right-sidebar panel for the smart-dev preset: tickets, subagents, tool calls, token and context usage, DeepSeek official-price cost estimate including subagents, retries and workspace changes.",
+        "zh": "智能开发模式伴侣面板：工单、子代理、工具调用、token 与上下文消耗、按 DeepSeek 官方价估算的使用金额（含子代理）、失败重试、工作区变更。"
       },
       "author": "AEcru",
       "homepage": "https://github.com/AEcru/dsh-smart-dev-kit#readme",
@@ -111,12 +111,12 @@
       },
       "versions": [
         {
-          "version": "0.2.0",
-          "publishTimestamp": 1797663455,
+          "version": "0.3.0",
+          "publishTimestamp": 1797665702,
           "source": {
             "type": "git",
             "url": "https://github.com/AEcru/dsh-smart-dev-kit",
-            "commit": "ef3d68c30df48b2a1e618a39205a0ed1bbe9ddbf",
+            "commit": "96b3d02c8b4c97fb6c93746e0112d2fdf89ec607",
             "path": "packages/smart-dev-panel"
           },
           "engines": {
@@ -158,11 +158,11 @@
       "versions": [
         {
           "version": "1.1.0",
-          "publishTimestamp": 1797663455,
+          "publishTimestamp": 1797665702,
           "source": {
             "type": "git",
             "url": "https://github.com/AEcru/dsh-smart-dev-kit",
-            "commit": "ef3d68c30df48b2a1e618a39205a0ed1bbe9ddbf",
+            "commit": "96b3d02c8b4c97fb6c93746e0112d2fdf89ec607",
             "path": "packages/preset-superagent-local"
           },
           "engines": {
