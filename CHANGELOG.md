@@ -1,5 +1,17 @@
 # 变更记录
 
+## 0.3.0 — 2026-12-19
+
+`dsh-smart-dev-panel@0.3.0`：主看板的 token 与预估金额并入子代理消耗。
+
+- 「Token 合计」与「预估金额」现在等于当前会话自身 + 通过 `subagents.listDescendants`（或 header 谱系回退）递归发现的所有本地子代理会话（含嵌套）；无本地会话的外部子代理不计入；
+- 子代理行/排行显示各自子树合计（自身 + 下级），详情新增「其中子代理」；父会话总计每个会话只计一次；
+- 子代理为 fork 时排除 `inheritedEventCount` 之前的继承事件，避免父 token 重复计入；
+- 冷会话/冷子代理通过 `sessionQuery.readSession` 只读折叠并短缓存；事件不可读但有 `tokenUsage` 投影时 token 仍计入、费用标为未计价并提示缺失事件会话数；
+- 修复冷会话根节点未折叠导致预估金额为 0 的问题；
+- 旧宿主缺少 `cost` 字段时，客户端在磁贴提示「需要重启 DSH 后生效」；
+- `deepseek-flash-*` 等更多 Flash 别名按 Flash 价格归一。
+
 ## 0.2.0 — 2026-12-19
 
 `dsh-smart-dev-panel@0.2.0`：新增按 DeepSeek 官方价估算的使用金额。

@@ -49,8 +49,8 @@ const entries = [
     dir: 'packages/smart-dev-panel',
     title: { en: 'Smart Dev sidebar panel', zh: '智能开发侧边栏面板' },
     description: {
-      en: 'Right-sidebar panel for the smart-dev preset: tickets, subagents, tool calls, token and context usage, DeepSeek official-price cost estimate, retries and workspace changes.',
-      zh: '智能开发模式伴侣面板：工单、子代理、工具调用、token 与上下文消耗、按 DeepSeek 官方价估算的使用金额、失败重试、工作区变更。',
+      en: 'Right-sidebar panel for the smart-dev preset: tickets, subagents, tool calls, token and context usage, DeepSeek official-price cost estimate including subagents, retries and workspace changes.',
+      zh: '智能开发模式伴侣面板：工单、子代理、工具调用、token 与上下文消耗、按 DeepSeek 官方价估算的使用金额（含子代理）、失败重试、工作区变更。',
     },
     category: 'panel',
     labels: [],

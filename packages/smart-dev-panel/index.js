@@ -11,13 +11,7 @@
  * The fold is rebuilt from `snapshotEvents()` on each request; sessions hold
  * at most a few thousand events and the client polls every few seconds.
  */
-import {
-  costOfUsage,
-  isPeakTime,
-  PRICING_SOURCE,
-  PRICING_VERIFIED_AT,
-  resolvePricingModel,
-} from './pricing.js'
+import { costPayloadOf, foldEvents, foldSession, totalsOf } from './session-fold.js'
 
 export const name = 'dsh-smart-dev-panel'
 
@@ -40,11 +34,9 @@ const PARENT_KEYS = [
 ]
 const CHILD_KEYS = ['tokenUsage', 'sessionStats']
 
-const DELEGATE_TOOLS = new Set(['subagent', 'subagent_fork', 'spawn_teammate', 'workflow'])
-const MAX_TOOLS = 80
 const MAX_JOBS = 60
 const MAX_TEXT = 220
-const MAX_ERROR_ROWS = 30
+const MAX_TOOLS = 80
 const MAX_TOOL_STATS = 12
 
 const json = (value) =>
@@ -56,533 +48,6 @@ const num = (value) => (typeof value === 'number' && Number.isFinite(value) ? va
 const clip = (value, max = MAX_TEXT) => {
   const s = text(value)
   return s.length > max ? `${s.slice(0, max)}…` : s
-}
-
-/** Extract the first text block of a content array. */
-function contentText(content) {
-  if (!Array.isArray(content)) return ''
-  return content
-    .filter((part) => part && part.type === 'text' && typeof part.text === 'string')
-    .map((part) => part.text)
-    .join('\n')
-}
-
-/** Parse a tool call's JSON arguments without failing on malformed input. */
-function argsOf(raw) {
-  if (typeof raw !== 'string' || raw === '') return {}
-  try {
-    const parsed = JSON.parse(raw)
-    return parsed && typeof parsed === 'object' ? parsed : {}
-  } catch {
-    return {}
-  }
-}
-
-function bucketsEqual(left, right) {
-  return (
-    left.input === right.input &&
-    left.output === right.output &&
-    left.cacheRead === right.cacheRead &&
-    left.cacheWrite === right.cacheWrite
-  )
-}
-
-/** Last usage sample in a durable assistant stream, if any. */
-function streamUsage(stream) {
-  if (!Array.isArray(stream)) return undefined
-  for (let index = stream.length - 1; index >= 0; index -= 1) {
-    const record = stream[index]
-    if (record && record.type === 'chunk' && record.chunk && record.chunk.type === 'usage') {
-      return record.chunk.usage
-    }
-  }
-  return undefined
-}
-
-function createCostState() {
-  return {
-    total: 0,
-    inputMiss: 0,
-    cacheRead: 0,
-    cacheWrite: 0,
-    output: 0,
-    peak: 0,
-    offPeak: 0,
-    pricedTokens: 0,
-    unpricedTokens: 0,
-    samples: 0,
-    modelTokens: new Map(),
-  }
-}
-
-function applyCostDelta(cost, sample, sign) {
-  cost.total += sign * sample.total
-  cost.inputMiss += sign * sample.inputMiss
-  cost.cacheRead += sign * sample.cacheRead
-  cost.cacheWrite += sign * sample.cacheWrite
-  cost.output += sign * sample.output
-  cost.peak += sign * sample.peak
-  cost.offPeak += sign * sample.offPeak
-  cost.samples += sign
-  if (sample.priced) cost.pricedTokens += sign * sample.tokens
-  else cost.unpricedTokens += sign * sample.tokens
-  const key = sample.model || ''
-  const previous = cost.modelTokens.get(key) ?? 0
-  cost.modelTokens.set(key, previous + sign * sample.tokens)
-}
-
-function costPayloadOf(fold) {
-  const cost = fold.cost
-  const currentModel = fold.requestModel || fold.model
-  const entry = resolvePricingModel(currentModel)
-  const models = []
-  const unpricedModels = []
-  for (const [name, tokens] of cost.modelTokens) {
-    if (!(tokens > 0)) continue
-    if (resolvePricingModel(name)) models.push(name)
-    else unpricedModels.push(name || '(unknown)')
-  }
-  return {
-    currency: 'CNY',
-    total: cost.total,
-    inputMiss: cost.inputMiss,
-    cacheRead: cost.cacheRead,
-    cacheWrite: cost.cacheWrite,
-    output: cost.output,
-    peak: cost.peak,
-    offPeak: cost.offPeak,
-    pricedTokens: cost.pricedTokens,
-    unpricedTokens: cost.unpricedTokens,
-    priced: cost.samples > 0 && cost.pricedTokens > 0,
-    complete: cost.samples > 0 && cost.pricedTokens > 0 && cost.unpricedTokens === 0,
-    models,
-    unpricedModels,
-    rateModel: entry ? entry.id : null,
-    rateLabel: entry ? entry.label : null,
-    rates: entry ? entry.rates : null,
-    currentPeriod: isPeakTime(Date.now()) ? 'peak' : 'offPeak',
-    provider: fold.requestProvider || fold.provider || null,
-    source: PRICING_SOURCE,
-    verifiedAt: PRICING_VERIFIED_AT,
-  }
-}
-
-/** Label a delegation call from its arguments. */
-function delegationLabel(name, args) {
-  if (typeof args.description === 'string' && args.description.trim() !== '') {
-    return clip(args.description.trim(), 80)
-  }
-  if (typeof args.name === 'string' && args.name.trim() !== '') return clip(args.name.trim(), 60)
-  if (typeof args.prompt === 'string') {
-    const first = args.prompt.trim().split('\n')[0]
-    if (first) return clip(first.replace(/^#+\s*/, ''), 80)
-  }
-  return name
-}
-
-/** One-line summary of a tool call's arguments for its list row. */
-function toolLabel(name, args) {
-  const first = (value) => (typeof value === 'string' && value.trim() !== '' ? value.trim().replace(/\s+/g, ' ') : '')
-  const candidate =
-    first(args.command) ||
-    first(args.file_path) ||
-    first(args.path) ||
-    first(args.url) ||
-    first(args.query) ||
-    first(args.queries) ||
-    first(args.description) ||
-    first(args.prompt) ||
-    first(args.jobId) ||
-    first(args.skill) ||
-    first(args.name)
-  return candidate ? clip(candidate, 140) : ''
-}
-
-/** Session events, or an empty array when a session exposes none. */
-function eventsOf(session) {
-  try {
-    if (typeof session?.snapshotEvents === 'function') {
-      const events = session.snapshotEvents()
-      if (Array.isArray(events)) return events
-    }
-    if (Array.isArray(session?.log)) return session.log
-  } catch {
-    // fall through to an empty fold
-  }
-  return []
-}
-
-/** Fold the session log into the panel's light read model. */
-function foldSession(session) {
-  const state = {
-    asOfSeq: 0,
-    title: '',
-    preset: null,
-    model: null,
-    running: false,
-    turns: 0,
-    steps: 0,
-    toolCalls: 0,
-    tools: [],
-    delegations: [],
-    children: new Map(),
-    jobs: [],
-    jobIndex: new Map(),
-    usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-    usageSample: { last: null },
-    cost: createCostState(),
-    contextWindow: undefined,
-    provider: null,
-    requestModel: null,
-    requestProvider: null,
-    reasoningEffort: null,
-    toolCount: 0,
-    toolNames: new Set(),
-    mcpServers: new Set(),
-    permissions: { preset: null, sandbox: null, approvalPolicy: null },
-    approvals: { pending: new Map(), last: null },
-    retries: { count: 0, last: null },
-    errors: [],
-    skills: new Map(),
-    files: new Map(),
-    compaction: { count: 0, prunedTokens: 0, lastAt: null, lastSummary: '' },
-    goals: new Map(),
-    schedules: new Map(),
-  }
-  const toolsByCall = new Map()
-
-  for (const event of eventsOf(session)) {
-    const seq = num(event?.seq)
-    if (seq !== undefined && seq >= state.asOfSeq) state.asOfSeq = seq + 1
-    const data = event?.data ?? {}
-    switch (event?.type) {
-      case 'session/title':
-        if (typeof data.title === 'string') state.title = data.title
-        break
-      case 'agent-preset/selected':
-        if (typeof data.agentPreset === 'string') state.preset = data.agentPreset
-        break
-      case 'request/context':
-        if (typeof data.provider === 'string') {
-          state.provider = data.provider
-          state.requestProvider = data.provider
-        }
-        if (typeof data.model === 'string') {
-          state.model = data.model
-          state.requestModel = data.model
-        }
-        if (num(data.contextWindow) !== undefined) state.contextWindow = num(data.contextWindow)
-        break
-      case 'request/header': {
-        const requestHeader = data.header ?? {}
-        const config = requestHeader.config ?? {}
-        if (typeof config.provider === 'string') {
-          state.provider = config.provider
-          state.requestProvider = config.provider
-        }
-        if (typeof config.model === 'string') {
-          state.model = config.model
-          state.requestModel = config.model
-        }
-        if (typeof config.reasoningEffort === 'string') state.reasoningEffort = config.reasoningEffort
-        if (Array.isArray(requestHeader.tools)) {
-          state.toolCount = requestHeader.tools.length
-          for (const tool of requestHeader.tools) {
-            const name = text(tool?.name)
-            if (!name) continue
-            state.toolNames.add(name)
-            if (name.startsWith('mcp__')) {
-              const server = name.split('__')[1]
-              if (server) state.mcpServers.add(server)
-            }
-          }
-        }
-        break
-      }
-      case 'permission/preset':
-        if (typeof data.preset === 'string') state.permissions.preset = data.preset
-        break
-      case 'sandbox/mode':
-        if (typeof data.mode === 'string') state.permissions.sandbox = data.mode
-        break
-      case 'approval/policy':
-        if (typeof data.policy === 'string') state.permissions.approvalPolicy = data.policy
-        break
-      case 'approval/asked': {
-        const id = text(data.id)
-        const item = {
-          id,
-          toolName: text(data.toolName),
-          reason: clip(text(data.reason), 200),
-          at: num(event.time) ?? Date.now(),
-        }
-        if (id) state.approvals.pending.set(id, item)
-        state.approvals.last = item
-        break
-      }
-      case 'approval/decided': {
-        const id = text(data.id)
-        if (id) state.approvals.pending.delete(id)
-        state.approvals.last = {
-          ...(state.approvals.last ?? {}),
-          outcome: text(data.outcome),
-          decidedAt: num(event.time) ?? Date.now(),
-        }
-        break
-      }
-      case 'llm/retry': {
-        const failure = data.failure ?? {}
-        state.retries.count += 1
-        state.retries.last = {
-          code: text(failure.code),
-          message: clip(text(failure.message), 200),
-          delayMs: num(data.delayMs),
-          provider: text(data.provider),
-          at: num(event.time) ?? Date.now(),
-        }
-        break
-      }
-      case 'llm/retry-started': {
-        const last = state.usageSample.last
-        if (last && last.turn === data.turn && last.step === data.step) state.usageSample.last = null
-        break
-      }
-      case 'compaction/start':
-        state.compaction.count += 1
-        state.compaction.lastAt = num(event.time) ?? Date.now()
-        break
-      case 'compaction/prune':
-        state.compaction.prunedTokens += num(data.shadowedTokenCount) ?? 0
-        break
-      case 'compaction/summary':
-        state.compaction.lastSummary = clip(contentText(data.summary), 200)
-        state.compaction.lastAt = num(event.time) ?? Date.now()
-        break
-      case 'turn/start':
-        state.running = true
-        state.turns += 1
-        break
-      case 'turn/end':
-        state.running = false
-        break
-      case 'step/start':
-        state.steps += 1
-        break
-      case 'assistant/message':
-      case 'assistant/attempt': {
-        const usage =
-          event.type === 'assistant/message'
-            ? (data.usage ?? data.message?.usage)
-            : streamUsage(data.stream)
-        if (usage && typeof usage === 'object') {
-          const turn = num(data.turn)
-          const step = num(data.step)
-          const buckets = {
-            input: num(usage.inputTokens) ?? 0,
-            output: num(usage.outputTokens) ?? 0,
-            cacheRead: num(usage.cacheReadTokens) ?? 0,
-            cacheWrite: num(usage.cacheWriteTokens) ?? 0,
-          }
-          const last = state.usageSample.last
-          const previous =
-            turn !== undefined && step !== undefined && last && last.turn === turn && last.step === step
-              ? last
-              : undefined
-          if (!previous || !bucketsEqual(previous.buckets, buckets)) {
-            if (previous) {
-              state.usage.input -= previous.buckets.input
-              state.usage.output -= previous.buckets.output
-              state.usage.cacheRead -= previous.buckets.cacheRead
-              state.usage.cacheWrite -= previous.buckets.cacheWrite
-              applyCostDelta(state.cost, previous.cost, -1)
-            }
-            state.usage.input += buckets.input
-            state.usage.output += buckets.output
-            state.usage.cacheRead += buckets.cacheRead
-            state.usage.cacheWrite += buckets.cacheWrite
-            const sample = costOfUsage(
-              usage,
-              state.requestModel || state.model,
-              num(event.time) ?? Date.now(),
-            )
-            applyCostDelta(state.cost, sample, 1)
-            state.usageSample.last = { turn, step, buckets, cost: sample }
-          }
-        }
-        break
-      }
-      case 'tool/call': {
-        state.toolCalls += 1
-        const args = argsOf(data.arguments)
-        const entry = {
-          callId: text(data.callId),
-          name: text(data.name),
-          at: num(event.time) ?? Date.now(),
-          turn: num(data.turn),
-          step: num(data.step),
-          status: 'running',
-          arguments: clip(text(data.arguments), 320),
-          label: DELEGATE_TOOLS.has(data.name)
-            ? delegationLabel(data.name, args)
-            : toolLabel(data.name, args),
-        }
-        state.tools.push(entry)
-        if (state.tools.length > MAX_TOOLS) state.tools.shift()
-        if (entry.callId) toolsByCall.set(entry.callId, entry)
-        if (data.name === 'skill') {
-          const skillName = text(args.skill) || text(args.name) || text(args.id)
-          if (skillName) {
-            const current = state.skills.get(skillName) ?? { name: skillName, count: 0 }
-            state.skills.set(skillName, { ...current, count: current.count + 1, at: entry.at })
-          }
-        }
-        if (data.name === 'write' || data.name === 'edit') {
-          const path = text(args.file_path) || text(args.path) || text(args.file)
-          if (path) {
-            const current = state.files.get(path) ?? { path, count: 0 }
-            state.files.set(path, { ...current, count: current.count + 1, at: entry.at })
-          }
-        }
-        if (DELEGATE_TOOLS.has(data.name)) {
-          state.delegations.push({ ...entry, childId: undefined })
-        }
-        break
-      }
-      case 'tool/result': {
-        const message = data.message ?? {}
-        const callId = text(message.toolCallId ?? data.callId)
-        const entry = callId ? toolsByCall.get(callId) : undefined
-        const failed = message.isError === true
-        const body = contentText(message.content)
-        const resultAt = num(event.time) ?? Date.now()
-        if (entry) {
-          entry.status = failed ? 'failed' : 'ok'
-          entry.finishedAt = resultAt
-          entry.result = clip(body, 420)
-          if (entry.at !== undefined) entry.durationMs = Math.max(0, resultAt - entry.at)
-          if (failed) {
-            entry.error = clip(body || 'tool failed', 240)
-            state.errors.push({ callId, name: entry.name, at: resultAt, message: entry.error })
-            if (state.errors.length > MAX_ERROR_ROWS) state.errors.shift()
-          }
-        }
-        const delegation = callId
-          ? state.delegations.find((item) => item.callId === callId)
-          : undefined
-        if (delegation) delegation.status = failed ? 'failed' : 'ok'
-        const started = /started subagent ([0-9a-z-]{8,})/i.exec(body)
-        if (started && delegation) delegation.childId = started[1]
-        if (failed && delegation && body) delegation.result = clip(body, 140)
-        break
-      }
-      case 'subagent/catalog': {
-        const childId = text(data.childId)
-        if (!childId) break
-        const current = state.children.get(childId) ?? { messages: 0 }
-        state.children.set(childId, {
-          ...current,
-          childId,
-          label: text(data.label) || current.label,
-          mode: text(data.mode) || current.mode,
-          createdAt: num(data.childCreatedAt) ?? current.createdAt,
-        })
-        const delegation = state.delegations.find(
-          (item) =>
-            !item.childId &&
-            Math.abs((num(item.at) ?? 0) - (num(data.childCreatedAt) ?? 0)) < 15000,
-        )
-        if (delegation) delegation.childId = childId
-        break
-      }
-      case 'job/registered': {
-        const jobId = text(data.jobId)
-        if (!jobId) break
-        state.jobIndex.set(jobId, state.jobs.length)
-        state.jobs.push({
-          jobId,
-          kind: text(data.kind),
-          label: clip(text(data.label), 420),
-          startedAt: num(data.startedAt) ?? num(event.time),
-          status: 'running',
-          owner: text(data.owner),
-          toolCallId: text(data.toolCall?.callId),
-        })
-        break
-      }
-      case 'job/settled': {
-        const jobId = text(data.jobId)
-        const index = state.jobIndex.get(jobId)
-        if (index === undefined) break
-        const entry = state.jobs[index]
-        state.jobs[index] = {
-          ...entry,
-          status: text(data.status) || 'settled',
-          finishedAt: num(data.finishedAt) ?? num(event.time),
-          detail: clip(text(data.detail), 420),
-        }
-        break
-      }
-      case 'user/message': {
-        const source = data.source ?? {}
-        const sender = text(source.senderSessionId)
-        if (!sender) break
-        const current = state.children.get(sender) ?? { messages: 0 }
-        if (source.kind === 'subagent-settled') {
-          state.children.set(sender, { ...current, childId: sender, settledAt: num(event.time) })
-          break
-        }
-        if (source.kind === 'agent-message') {
-          const body = contentText(data.content)
-          state.children.set(sender, {
-            ...current,
-            childId: sender,
-            messages: (num(current.messages) ?? 0) + 1,
-            lastMessage: body ? clip(body, 160) : current.lastMessage,
-            lastMessageAt: num(event.time) ?? Date.now(),
-          })
-        }
-        break
-      }
-      default:
-        break
-    }
-    if (typeof event?.type === 'string') {
-      if (event.type.startsWith('goal/')) {
-        const title = text(data.title) || text(data.objective) || text(data.subject)
-        const id = text(data.goalId) || text(data.id) || title
-        if (id) {
-          const current = state.goals.get(id) ?? { id, title: '', status: '' }
-          state.goals.set(id, {
-            ...current,
-            title: title || current.title,
-            status: text(data.status) || current.status,
-            progress: num(data.progress) ?? current.progress,
-            updatedAt: num(event.time) ?? Date.now(),
-          })
-        }
-      } else if (event.type.startsWith('schedule/')) {
-        const title = text(data.title) || text(data.prompt)
-        const id = text(data.taskId) || text(data.id) || title
-        if (id) {
-          const current = state.schedules.get(id) ?? { id, title: '', status: '' }
-          state.schedules.set(id, {
-            ...current,
-            title: title ? clip(title, 100) : current.title,
-            status: text(data.status) || current.status,
-            nextAt: num(data.nextAt) ?? current.nextAt,
-            updatedAt: num(event.time) ?? Date.now(),
-          })
-        }
-      }
-    }
-  }
-  state.usageAsUsage = () => ({
-    uncachedInputTokens: state.usage.input,
-    outputTokens: state.usage.output,
-    cacheReadTokens: state.usage.cacheRead,
-    cacheWriteTokens: state.usage.cacheWrite,
-  })
-  return state
 }
 
 /** Read a projection snapshot for a live session, or a cached one for a cold session. */
@@ -602,15 +67,6 @@ function readProjections(ctx, sessionId, header, keys) {
     // degrade to the fold only
   }
   return {}
-}
-
-function totalsOf(tokenUsage) {
-  if (!tokenUsage || typeof tokenUsage !== 'object') return undefined
-  const input = num(tokenUsage.uncachedInputTokens) ?? 0
-  const output = num(tokenUsage.outputTokens) ?? 0
-  const cacheRead = num(tokenUsage.cacheReadTokens) ?? 0
-  const cacheWrite = num(tokenUsage.cacheWriteTokens) ?? 0
-  return { input, output, cacheRead, cacheWrite, total: input + output + cacheRead + cacheWrite }
 }
 
 function pressureOf(value) {
@@ -725,24 +181,328 @@ async function sessionHeaders(ctx) {
   return map
 }
 
+const coldFoldCache = new Map()
+const COLD_FOLD_TTL_MS = 10000
+
+/** Read a cold session's own events through sessionQuery and fold them (briefly cached). */
+async function readColdFold(ctx, sessionId) {
+  const query = ctx.get('sessionQuery')
+  if (!query || typeof query.readSession !== 'function') return undefined
+  const now = Date.now()
+  const cached = coldFoldCache.get(sessionId)
+  if (cached && now - cached.at < COLD_FOLD_TTL_MS) return cached.value
+  let value
+  try {
+    const snapshot = await query.readSession(sessionId)
+    const from = num(snapshot?.inheritedEventCount) ?? 0
+    const events = Array.isArray(snapshot?.events) ? snapshot.events.slice(from) : []
+    value = {
+      header: snapshot?.session,
+      fold: foldEvents(events),
+    }
+  } catch {
+    value = undefined
+  }
+  if (coldFoldCache.size > 200) coldFoldCache.clear()
+  coldFoldCache.set(sessionId, { at: now, value })
+  return value
+}
+
+/** Local subagent descendants reachable from the session's catalogs. */
+async function descendantEntriesOf(ctx, sessionId, headers, directCatalog) {
+  try {
+    const subagents = ctx.get('subagents')
+    if (subagents && typeof subagents.listDescendants === 'function') {
+      const rows = await subagents.listDescendants(sessionId)
+      if (Array.isArray(rows)) {
+        const entries = []
+        for (const row of rows) {
+          if (!row || row.mode === 'external') continue
+          if (row.kind !== 'child' && row.kind !== 'diagnostic') continue
+          const id = text(row.id)
+          if (!id) continue
+          entries.push({
+            id,
+            parentId: text(row.parentId) || sessionId,
+            depth: num(row.depth) ?? 1,
+            mode: text(row.mode) || 'unknown',
+            label: text(row.label) || text(row.name) || '',
+          })
+        }
+        return entries
+      }
+    }
+  } catch {
+    // fall through to header lineage
+  }
+  const byParent = new Map()
+  for (const [id, header] of headers) {
+    if (!header || header.origin !== 'subagent') continue
+    const parent = text(header.parentSession)
+    if (!parent) continue
+    const list = byParent.get(parent) ?? []
+    list.push({ id, parentId: parent, mode: 'unknown', label: text(header.title) || '' })
+    byParent.set(parent, list)
+  }
+  const entries = []
+  const seen = new Set([sessionId])
+  const queue = [{ id: sessionId, depth: 0 }]
+  while (queue.length > 0) {
+    const current = queue.shift()
+    for (const child of byParent.get(current.id) ?? []) {
+      if (seen.has(child.id)) continue
+      seen.add(child.id)
+      entries.push({ ...child, depth: current.depth + 1 })
+      queue.push({ id: child.id, depth: current.depth + 1 })
+    }
+  }
+  if (entries.length > 0) return entries
+  if (!Array.isArray(directCatalog)) return []
+  return directCatalog
+    .map((row) => ({
+      id: text(row?.id),
+      parentId: sessionId,
+      depth: 1,
+      mode: text(row?.mode) || 'one-shot',
+      label: text(row?.label) || '',
+    }))
+    .filter((entry) => entry.id && entry.mode !== 'external')
+}
+
+function zeroTotals() {
+  return { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 }
+}
+
+function addTotals(left, right) {
+  const a = left ?? zeroTotals()
+  const b = right ?? zeroTotals()
+  const out = {
+    input: (a.input ?? 0) + (b.input ?? 0),
+    output: (a.output ?? 0) + (b.output ?? 0),
+    cacheRead: (a.cacheRead ?? 0) + (b.cacheRead ?? 0),
+    cacheWrite: (a.cacheWrite ?? 0) + (b.cacheWrite ?? 0),
+  }
+  out.total = out.input + out.output + out.cacheRead + out.cacheWrite
+  return out
+}
+
+const COST_NUMERIC_KEYS = [
+  'total',
+  'inputMiss',
+  'cacheRead',
+  'cacheWrite',
+  'output',
+  'peak',
+  'offPeak',
+  'pricedTokens',
+  'unpricedTokens',
+]
+
+function emptyCostSummary() {
+  return {
+    total: 0,
+    inputMiss: 0,
+    cacheRead: 0,
+    cacheWrite: 0,
+    output: 0,
+    peak: 0,
+    offPeak: 0,
+    pricedTokens: 0,
+    unpricedTokens: 0,
+    unpricedSessions: 0,
+    missingSessions: 0,
+    models: [],
+    unpricedModels: [],
+  }
+}
+
+function summaryOfFact(fact) {
+  const summary = emptyCostSummary()
+  if (fact?.cost) {
+    for (const key of COST_NUMERIC_KEYS) summary[key] = fact.cost[key] ?? 0
+    summary.models = [...(fact.cost.models ?? [])]
+    summary.unpricedModels = [...(fact.cost.unpricedModels ?? [])]
+    return summary
+  }
+  const tokens = fact?.tokens ? fact.tokens.total : undefined
+  if (typeof tokens === 'number') {
+    summary.unpricedTokens = tokens
+    summary.unpricedSessions = tokens > 0 ? 1 : 0
+  } else {
+    summary.missingSessions = 1
+  }
+  return summary
+}
+
+function addCostSummary(target, item) {
+  for (const key of COST_NUMERIC_KEYS) target[key] += item[key] ?? 0
+  target.unpricedSessions += item.unpricedSessions ?? 0
+  target.missingSessions += item.missingSessions ?? 0
+  for (const model of item.models ?? []) if (!target.models.includes(model)) target.models.push(model)
+  for (const model of item.unpricedModels ?? []) if (!target.unpricedModels.includes(model)) target.unpricedModels.push(model)
+  return target
+}
+
+function finalizeCost(base, summary, extra = {}) {
+  return {
+    ...(base ?? {}),
+    currency: 'CNY',
+    total: summary.total,
+    inputMiss: summary.inputMiss,
+    cacheRead: summary.cacheRead,
+    cacheWrite: summary.cacheWrite,
+    output: summary.output,
+    peak: summary.peak,
+    offPeak: summary.offPeak,
+    pricedTokens: summary.pricedTokens,
+    unpricedTokens: summary.unpricedTokens,
+    unpricedSessions: summary.unpricedSessions,
+    missingSessions: summary.missingSessions,
+    priced: summary.pricedTokens > 0,
+    complete: summary.pricedTokens > 0 && summary.unpricedTokens === 0 && summary.missingSessions === 0,
+    models: [...summary.models],
+    unpricedModels: [...summary.unpricedModels],
+    ...extra,
+  }
+}
+
+/** Fold each descendant session once, preferring live events then the persisted log. */
+async function collectSessionFacts(ctx, ids, headers, sessions) {
+  const facts = new Map()
+  for (const id of ids) {
+    if (!id || facts.has(id)) continue
+    const header = headers.get(id) ?? { id }
+    const live = sessions?.get?.(id)
+    if (live) {
+      const fold = foldSession(live)
+      facts.set(id, {
+        id,
+        header,
+        live: true,
+        fold,
+        tokens: totalsOf(fold.usageAsUsage()),
+        cost: costPayloadOf(fold),
+      })
+      continue
+    }
+    const cold = await readColdFold(ctx, id)
+    if (cold) {
+      const fold = cold.fold
+      facts.set(id, {
+        id,
+        header: cold.header ?? header,
+        live: false,
+        fold,
+        tokens: totalsOf(fold.usageAsUsage()),
+        cost: costPayloadOf(fold),
+      })
+      continue
+    }
+    const values = readProjections(ctx, id, header, CHILD_KEYS)
+    facts.set(id, {
+      id,
+      header,
+      live: false,
+      fold: undefined,
+      tokens: totalsOf(values.tokenUsage),
+      cost: undefined,
+    })
+  }
+  return facts
+}
+
 /** Build the full panel payload for one session. */
 async function panelPayload(ctx, sessionId) {
   const headers = await sessionHeaders(ctx)
-  const header = headers.get(sessionId) ?? { id: sessionId }
   const sessions = ctx.get('sessions')
   const live = sessions?.get?.(sessionId)
-  const fold = live ? foldSession(live) : foldSession(undefined)
+  const cold = live ? undefined : await readColdFold(ctx, sessionId)
+  const header = headers.get(sessionId) ?? cold?.header ?? { id: sessionId }
+  const fold = live ? foldSession(live) : (cold?.fold ?? foldSession(undefined))
   const preset = fold.preset ?? (typeof header.agentPreset === 'string' ? header.agentPreset : null)
   const values = readProjections(ctx, sessionId, header, PARENT_KEYS)
 
   const catalog = Array.isArray(values.subagentCatalog) ? values.subagentCatalog : []
+  const entries = await descendantEntriesOf(ctx, sessionId, headers, catalog)
+  const entryIds = new Set(entries.map((entry) => entry.id))
+  for (const row of catalog) {
+    const id = text(row?.id)
+    if (!id || entryIds.has(id) || text(row?.mode) === 'external') continue
+    entryIds.add(id)
+    entries.push({
+      id,
+      parentId: sessionId,
+      depth: 1,
+      mode: text(row?.mode) || 'one-shot',
+      label: text(row?.label) || '',
+    })
+  }
+  const ids = [
+    ...new Set([
+      ...entries.map((entry) => entry.id),
+      ...catalog.map((row) => text(row?.id)).filter(Boolean),
+    ]),
+  ]
+  const facts = await collectSessionFacts(ctx, ids, headers, sessions)
+
+  const subtreeSummaries = new Map()
+  const subtreeTotals = new Map()
+  for (const entry of entries) {
+    const fact = facts.get(entry.id)
+    if (!fact) continue
+    subtreeSummaries.set(entry.id, summaryOfFact(fact))
+    subtreeTotals.set(entry.id, fact.tokens ? { ...fact.tokens } : undefined)
+  }
+  const entriesByDepth = [...entries].sort((a, b) => b.depth - a.depth)
+  for (const entry of entriesByDepth) {
+    const summary = subtreeSummaries.get(entry.id)
+    if (!summary || !subtreeSummaries.has(entry.parentId)) continue
+    addCostSummary(subtreeSummaries.get(entry.parentId), summary)
+    const childTokens = subtreeTotals.get(entry.id)
+    const parentTokens = subtreeTotals.get(entry.parentId)
+    if (childTokens) {
+      subtreeTotals.set(entry.parentId, parentTokens ? addTotals(parentTokens, childTokens) : { ...childTokens })
+    }
+  }
+
+  const ownUsage = totalsOf(values.tokenUsage) ?? totalsOf(fold.usageAsUsage())
+  const rootCost = costPayloadOf(fold)
+  const rootFoldAvailable = fold.eventCount > 0
+  let subagentTokens = zeroTotals()
+  const subagentSummary = emptyCostSummary()
+  for (const entry of entries) {
+    if (subtreeSummaries.has(entry.parentId)) continue
+    const summary = subtreeSummaries.get(entry.id) ?? emptyCostSummary()
+    addCostSummary(subagentSummary, summary)
+    const tokens = subtreeTotals.get(entry.id)
+    if (tokens) subagentTokens = addTotals(subagentTokens, tokens)
+  }
+  const usage = addTotals(ownUsage, subagentTokens)
+  const aggregateSummary = emptyCostSummary()
+  addCostSummary(
+    aggregateSummary,
+    summaryOfFact(rootFoldAvailable ? { tokens: ownUsage, cost: rootCost } : { tokens: ownUsage }),
+  )
+  addCostSummary(aggregateSummary, subagentSummary)
+  const aggregateCost = finalizeCost(rootCost, aggregateSummary, {
+    ownTotal: rootCost.total,
+    ownTokens: ownUsage.total,
+    subagentTotal: subagentSummary.total,
+    subagentTokens: subagentTokens.total,
+    subagentSessions: entries.length,
+  })
+
   const childRows = catalog.map((row) => {
     const childId = text(row?.id)
     const childHeader = headers.get(childId) ?? { id: childId }
     const childLive = sessions?.get?.(childId)
-    const childFold = childLive ? foldSession(childLive) : foldSession(undefined)
+    const fact = facts.get(childId)
+    const childFold = fact?.fold ?? (childLive ? foldSession(childLive) : foldSession(undefined))
     const childValues = readProjections(ctx, childId, childHeader, CHILD_KEYS)
     const notice = fold.children.get(childId) ?? {}
+    const ownTokens = fact?.tokens ?? totalsOf(childValues.tokenUsage) ?? totalsOf(childFold.usageAsUsage())
+    const ownCost = fact?.cost ?? costPayloadOf(childFold)
+    const summary = subtreeSummaries.get(childId)
     return {
       id: childId,
       label:
@@ -757,9 +517,12 @@ async function panelPayload(ctx, sessionId) {
       messages: num(notice.messages) ?? 0,
       lastMessage: notice.lastMessage,
       lastMessageAt: notice.lastMessageAt,
-      tokens: totalsOf(childValues.tokenUsage) ?? totalsOf(childFold.usageAsUsage()),
+      tokens: subtreeTotals.get(childId) ?? ownTokens,
+      ownTokens,
       stats: statsOf(childValues.sessionStats, childFold),
-      cost: costPayloadOf(childFold),
+      cost: summary ? finalizeCost(ownCost, summary) : ownCost,
+      ownCost,
+      depth: entries.find((entry) => entry.id === childId)?.depth ?? 1,
     }
   })
 
@@ -784,7 +547,6 @@ async function panelPayload(ctx, sessionId) {
     failed: fold.jobs.filter((job) => job.status === 'failed' || job.status === 'error').length,
   }
 
-  const usage = totalsOf(values.tokenUsage) ?? totalsOf(fold.usageAsUsage())
   const cacheHitRate =
     usage && usage.cacheRead + usage.input > 0 ? usage.cacheRead / (usage.cacheRead + usage.input) : undefined
   const git = await gitStatusFor(text(header.cwd))
@@ -834,7 +596,10 @@ async function panelPayload(ctx, sessionId) {
     updatedAt: Date.now(),
     todos: Array.isArray(values.todos) ? values.todos : null,
     tokens: usage,
-    cost: costPayloadOf(fold),
+    ownTokens: ownUsage,
+    subagentTokens,
+    subagentSessions: entries.length,
+    cost: aggregateCost,
     cache: { read: usage?.cacheRead ?? 0, write: usage?.cacheWrite ?? 0, hitRate: cacheHitRate },
     pressure: pressureOf(values.contextPressure) ?? (fold.contextWindow !== undefined ? { contextWindow: fold.contextWindow } : undefined),
     breakdown: breakdownOf(values.contextBreakdown),

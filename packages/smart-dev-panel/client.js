@@ -51,6 +51,16 @@ window.__ModuleLoader__.load({
       'cost.unpriced': '未收录模型：{models}',
       'cost.unpricedModel': '该模型未收录官方价格',
       'cost.none': '还没有模型用量',
+      'cost.restart': '需要重启 DSH 后生效',
+      'cost.subagent': '子代理费用',
+      'cost.subagentSummary': '{cost} · {tokens} tokens（{n} 个会话）',
+      'cost.withSubagents': '含子代理',
+      'cost.unpricedSessions': '{n} 个子代理会话缺少可读事件，token 已计入但未计价',
+      'cost.missingSessions': '{n} 个子代理会话缺少 token 数据',
+      'tokens.subagents': '含子代理 {n}',
+      'tokens.subagentsRow': '子代理 token',
+      'tokens.subagentsDetail': '{n} 个本地子代理 · 输入 {input} · 输出 {output} · 缓存读 {cacheRead}',
+      'detail.subagentTokens': '其中子代理',
       'cost.unpricedTokens': '{n} tokens 未计价',
       'cost.thirdParty': '第三方提供方，实际计费可能不同',
       'context.usage': '上下文占用',
@@ -180,7 +190,7 @@ window.__ModuleLoader__.load({
       'badge.preset': '模式',
       'badge.model': '模型',
       'badge.seq': '面板数据序号（已折叠到的会话事件位置）',
-      'help.tokens': '本任务的 token 消耗、预估金额、缓存与上下文占用；展开任意行可看精确数值、计价明细与上下文构成。',
+      'help.tokens': '本任务（含子代理）的 token 消耗与预估金额、缓存与上下文占用；展开任意行可看精确数值、计价明细与上下文构成。',
       'help.model': '当前提供方 / 模型 / 推理档位、官方计费单价、缓存命中率，以及首字延迟与解码速度。',
       'help.todos': '工单 / 待办计划与完成进度，点击行可看完整内容与状态。',
       'help.tasks': '子代理拓扑与后台任务；点击行可看模式、token、耗时、退出详情。',
@@ -245,6 +255,16 @@ window.__ModuleLoader__.load({
       'cost.unpriced': 'No official price for: {models}',
       'cost.unpricedModel': 'No official price for this model',
       'cost.none': 'No model usage yet',
+      'cost.restart': 'Restart DSH to apply',
+      'cost.subagent': 'Subagent cost',
+      'cost.subagentSummary': '{cost} · {tokens} tokens ({n} sessions)',
+      'cost.withSubagents': 'Incl. subagents',
+      'cost.unpricedSessions': '{n} subagent sessions had unreadable events; tokens included but unpriced',
+      'cost.missingSessions': '{n} subagent sessions had no token data',
+      'tokens.subagents': 'Incl. subagents {n}',
+      'tokens.subagentsRow': 'Subagent tokens',
+      'tokens.subagentsDetail': '{n} local subagents · input {input} · output {output} · cache read {cacheRead}',
+      'detail.subagentTokens': 'Of which subagents',
       'cost.unpricedTokens': '{n} tokens unpriced',
       'cost.thirdParty': 'Third-party provider; actual billing may differ',
       'context.usage': 'Context usage',
@@ -374,7 +394,7 @@ window.__ModuleLoader__.load({
       'badge.preset': 'Preset',
       'badge.model': 'Model',
       'badge.seq': 'Panel data sequence (last folded session event)',
-      'help.tokens': 'Task token spend, estimated cost, cache and context pressure; expand a row for exact values, pricing details and the context breakdown.',
+      'help.tokens': 'Task token spend and estimated cost including subagents, cache and context pressure; expand a row for exact values, pricing details and the context breakdown.',
       'help.model': 'Provider, model, reasoning effort, official rates, cache hit rate, TTFT and decode speed.',
       'help.todos': 'Ticket/plan rows with completion progress; click a row for its full text and status.',
       'help.tasks': 'Subagent topology and background jobs; click a row for mode, tokens, timing and exit details.',
@@ -1062,17 +1082,21 @@ window.__ModuleLoader__.load({
 
     /** Breakdown of the estimated CNY cost for one session. */
     function CostDetail({ cost, t, provider }) {
-      if (!cost || !cost.priced) {
-        const models = cost && Array.isArray(cost.unpricedModels) ? cost.unpricedModels : []
-        const tokens = cost ? (cost.pricedTokens || 0) + (cost.unpricedTokens || 0) : 0
-        if (!cost || tokens === 0) {
+      if (!cost) {
+        return h('div', { style: { color: T.warn, fontSize: '10.5px' } }, t('cost.restart'))
+      }
+      if (!cost.priced) {
+        const models = Array.isArray(cost.unpricedModels) ? cost.unpricedModels : []
+        const tokens = (cost.pricedTokens || 0) + (cost.unpricedTokens || 0)
+        if (tokens === 0 && !cost.missingSessions) {
           return h('div', { style: { color: T.faint, fontSize: '10.5px' } }, t('cost.none'))
         }
-        return h(
-          'div',
-          { style: { color: T.faint, fontSize: '10.5px' } },
-          models.length ? fill(t('cost.unpriced'), { models: models.join(', ') }) : t('cost.unpricedModel'),
-        )
+        const messages = []
+        if (models.length) messages.push(fill(t('cost.unpriced'), { models: models.join(', ') }))
+        else if (!cost.unpricedSessions) messages.push(t('cost.unpricedModel'))
+        if (cost.unpricedSessions > 0) messages.push(fill(t('cost.unpricedSessions'), { n: cost.unpricedSessions }))
+        if (cost.missingSessions > 0) messages.push(fill(t('cost.missingSessions'), { n: cost.missingSessions }))
+        return h('div', { style: { color: T.faint, fontSize: '10.5px' } }, messages.join('；'))
       }
       const rows = [
         [t('cost.inputMiss'), fmtMoney(cost.inputMiss)],
@@ -1082,8 +1106,20 @@ window.__ModuleLoader__.load({
       rows.push([t('cost.output'), fmtMoney(cost.output)])
       if (cost.peak > 0) rows.push([t('cost.peak'), fmtMoney(cost.peak)])
       if (cost.offPeak > 0) rows.push([t('cost.offPeak'), fmtMoney(cost.offPeak)])
+      if (cost.subagentSessions > 0 || cost.subagentTotal > 0) {
+        rows.push([
+          t('cost.subagent'),
+          fill(t('cost.subagentSummary'), {
+            cost: fmtMoney(cost.subagentTotal ?? 0),
+            tokens: fmtTokens(cost.subagentTokens ?? 0),
+            n: cost.subagentSessions ?? 0,
+          }),
+        ])
+      }
       if (cost.rateLabel) rows.push([t('cost.rateModel'), cost.rateLabel])
       const notes = []
+      if (cost.unpricedSessions > 0) notes.push(fill(t('cost.unpricedSessions'), { n: cost.unpricedSessions }))
+      if (cost.missingSessions > 0) notes.push(fill(t('cost.missingSessions'), { n: cost.missingSessions }))
       if (cost.unpricedTokens > 0) notes.push(fill(t('cost.unpricedTokens'), { n: fmtTokens(cost.unpricedTokens) }))
       if (provider && provider !== 'deepseek-official') notes.push(t('cost.thirdParty'))
       return h(
@@ -1150,6 +1186,12 @@ window.__ModuleLoader__.load({
       const mode = t(modeKey) === modeKey ? child.mode : t(modeKey)
       const status = child.running ? t('status.running') : child.settledAt ? t('status.settled') : ''
       const color = child.running ? T.ok : child.settledAt ? T.faint : T.warn
+      const totalTokens = child.tokens && child.tokens.total
+      const ownTokens = child.ownTokens && child.ownTokens.total
+      const nestedTokens =
+        typeof totalTokens === 'number' && typeof ownTokens === 'number' && totalTokens > ownTokens
+          ? totalTokens - ownTokens
+          : undefined
       return h(
         'div',
         { style: { borderTop: `1px dashed ${T.border}`, paddingTop: '5px', marginTop: '5px' } },
@@ -1180,6 +1222,7 @@ window.__ModuleLoader__.load({
                     t('detail.tokens'),
                     `${fmtTokens(child.tokens && child.tokens.total)}（${t('tokens.input')} ${fmtTokens(child.tokens && child.tokens.input)} / ${t('tokens.output')} ${fmtTokens(child.tokens && child.tokens.output)}）`,
                   ],
+                  nestedTokens !== undefined ? [t('detail.subagentTokens'), fmtTokens(nestedTokens)] : null,
                   [t('detail.cost'), child.cost && child.cost.priced ? fmtMoney(child.cost.total) : '—'],
                   [t('detail.steps'), String((child.stats && child.stats.steps) ?? 0)],
                   [t('detail.messages'), String(child.messages ?? 0)],
@@ -1446,6 +1489,9 @@ window.__ModuleLoader__.load({
 
       const data = state.data
       const tokens = (data && data.tokens) || { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 }
+      const subagentTokens = (data && data.subagentTokens) || { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 }
+      const subagentSessions = (data && data.subagentSessions) || 0
+      const subagentTokenTotal = subagentTokens.total || 0
       const todos = (data && data.todos) || []
       const done = todos.filter((item) => item && item.status === 'completed').length
       const children = (data && data.children) || []
@@ -1545,7 +1591,7 @@ window.__ModuleLoader__.load({
           ? Math.min(100, Math.max(0, (contextUsed / pressure.contextWindow) * 100))
           : undefined
       const modelInfo = (data && data.modelInfo) || {}
-      const cost = (data && data.cost) || {}
+      const cost = (data && data.cost) || null
       const cache = (data && data.cache) || {}
       const permissions = (data && data.permissions) || {}
       const approvals = (data && data.approvals) || {}
@@ -1568,10 +1614,25 @@ window.__ModuleLoader__.load({
         { key: 'cacheRead', title: t('tokens.cacheRead'), value: fmtTokens(tokens.cacheRead), detail: `${t('tokens.cacheRead')}: ${tokens.cacheRead}` },
         { key: 'cacheWrite', title: t('tokens.cacheWrite'), value: fmtTokens(tokens.cacheWrite), detail: `${t('tokens.cacheWrite')}: ${tokens.cacheWrite}` },
         { key: 'total', title: t('tokens.total'), value: fmtTokens(tokens.total), detail: `${t('tokens.total')}: ${tokens.total}` },
+        ...(subagentSessions > 0 || subagentTokenTotal > 0
+          ? [
+              {
+                key: 'subagents',
+                title: t('tokens.subagentsRow'),
+                value: fmtTokens(subagentTokenTotal),
+                detail: fill(t('tokens.subagentsDetail'), {
+                  n: subagentSessions,
+                  input: fmtTokens(subagentTokens.input),
+                  output: fmtTokens(subagentTokens.output),
+                  cacheRead: fmtTokens(subagentTokens.cacheRead),
+                }),
+              },
+            ]
+          : []),
         {
           key: 'cost',
           title: t('cost.estimated'),
-          value: cost.priced ? fmtMoney(cost.total) : t('unavailable'),
+          value: cost && cost.priced ? fmtMoney(cost.total) : t('unavailable'),
           detail: h(CostDetail, { cost, t, provider: modelInfo.provider }),
         },
         {
@@ -1609,7 +1670,7 @@ window.__ModuleLoader__.load({
           detail: Array.isArray(modelInfo.mcpServers) && modelInfo.mcpServers.length ? `${t('model.mcp')}: ${modelInfo.mcpServers.join(', ')}` : '',
         })
       }
-      if (cost.rates) {
+      if (cost && cost.rates) {
         const rates = cost.rates
         const current = cost.currentPeriod === 'peak' ? rates.peak : rates.offPeak
         const summary = (rate) =>
@@ -1940,15 +2001,22 @@ window.__ModuleLoader__.load({
             h(MetricTile, {
               label: t('main.tokens'),
               value: fmtTokens(tokens.total),
-              sub: `${t('cache.hit')} ${cacheHit}`,
+              sub:
+                subagentTokenTotal > 0
+                  ? `${t('cache.hit')} ${cacheHit} · ${fill(t('tokens.subagents'), { n: fmtTokens(subagentTokenTotal) })}`
+                  : `${t('cache.hit')} ${cacheHit}`,
               accent: A.model,
               onClick: () => focusSection('tokens'),
               hint: `${t('main.tokens')} → ${t('section.tokens')}`,
             }),
             h(MetricTile, {
               label: t('main.cost'),
-              value: cost.priced ? fmtMoney(cost.total) : '—',
-              sub: cost.priced ? (cost.complete ? t('cost.basis') : t('cost.partial')) : '',
+              value: cost && cost.priced ? fmtMoney(cost.total) : '—',
+              sub: cost
+                ? cost.priced
+                  ? `${cost.complete ? t('cost.basis') : t('cost.partial')}${cost.subagentSessions > 0 ? ` · ${t('cost.withSubagents')}` : ''}`
+                  : ''
+                : t('cost.restart'),
               accent: A.perf,
               onClick: () => focusSection('tokens'),
               hint: `${t('main.cost')} → ${t('section.tokens')}`,
@@ -2158,7 +2226,12 @@ window.__ModuleLoader__.load({
             order: orderOf('tokens'),
             sectionKey: 'tokens',
             accent: A.tokens,
-            chips: [fmtTokens(tokens.total)],
+            chips: [
+              fmtTokens(tokens.total),
+              ...(subagentTokenTotal > 0
+                ? [fill(t('tokens.subagents'), { n: fmtTokens(subagentTokenTotal) })]
+                : []),
+            ],
           },
           h(RowList, {
             items: tokenRows,

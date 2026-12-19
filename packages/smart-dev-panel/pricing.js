@@ -85,7 +85,7 @@ export function normalizeModelName(model) {
 export function resolvePricingModel(model) {
   const name = normalizeModelName(model)
   if (!name) return null
-  if (name === 'deepseek-flash' || (name.includes('flash') && name.includes('v4'))) return MODEL_PRICING.flash
+  if (name.includes('deepseek-flash') || (name.includes('flash') && name.includes('v4'))) return MODEL_PRICING.flash
   if (name.includes('pro') && name.includes('v4')) return MODEL_PRICING.pro
   return null
 }

@@ -6,7 +6,7 @@
 
 ```
 packages/preset-smart-dev/         agent 预设，纯配置：cordis.patch.yml + package.json
-packages/smart-dev-panel/          面板：host 半（index.js）、web 半（client.js）、桥接（superagent-router.js）
+packages/smart-dev-panel/          面板：host 半（index.js）、折叠（session-fold.js）、计费（pricing.js）、web 半（client.js）、桥接（superagent-router.js）
 packages/preset-superagent-local/  工单运行时（可选），含上游 MIT 代码
 market/index.json                  市场索引，**生成产物，不要手改**
 scripts/build-index.mjs            索引生成器
@@ -22,6 +22,7 @@ docs/                              架构与排错
 5. **README 中英双版必须同步改**。`README.md` 与 `README.en.md` 结构一一对应，只改一边会造成维护分叉。
 6. **Git 依赖必须固定到完整 40 位提交**。分支名、标签、短提交号都不被 DSH 接受。
 7. **`smart-dev` 的工具面必须与当前 DSH 的标准内置工具面保持一致并只增不减**。DSH 0.3.x 至少包含 `tool-cordis`、`tool-document`、`tool-fs` 的 `applyPatch: true` 以及 `skill-filesystem` 的随包 `dsh-doc` 目录；升级 DSH 后先对照内置 `standard.patch.yml` 再改预设，避免旧工具名（如已移除的 `tool-office`）导致能力缺失。
+8. **主看板的 token 与预估金额必须聚合子代理**：当前会话自身 + `subagents.listDescendants`（缺失时回退会话 header 的 `parentSession` / `origin=subagent` 谱系）递归可达的全部本地子代理（含嵌套），每个会话只计一次；fork 子代理必须从 `inheritedEventCount` 之后折叠，避免继承的父事件重复计入；无本地会话的外部子代理不计入；冷会话事件不可读但有 `tokenUsage` 投影时 token 仍计入并标为未计价。
 
 ## 索引生成的机制
 

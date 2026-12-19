@@ -1,7 +1,7 @@
 {
   "name": "dsh-smart-dev-panel",
-  "version": "0.2.0",
-  "description": "智能开发模式伴侣面板：在右侧栏按任务维度显示工单待办、子代理调用、步骤统计、token/上下文消耗与预估金额，并在使用智能开发模式时自动打开。",
+  "version": "0.3.0",
+  "description": "智能开发模式伴侣面板：在右侧栏按任务维度显示工单待办、子代理调用、步骤统计、token/上下文消耗与含子代理的预估金额，并在使用智能开发模式时自动打开。",
   "license": "MIT",
   "author": "AEcru",
   "homepage": "https://github.com/AEcru/dsh-smart-dev-kit#readme",
@@ -35,6 +35,7 @@
     "index.js",
     "client.js",
     "pricing.js",
+    "session-fold.js",
     "superagent-router.js",
     "cordis.patch.yml",
     "locale/*.json",
